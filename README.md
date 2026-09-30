@@ -24,7 +24,8 @@ People avatars keep their configured size and overlap only when needed, up to
 40% by default, then wrap into additional rows. Each render shuffles the order.
 Set `plugin_people_max_overlap` (YAML: `plugins.people.max_overlap`) to a ratio
 from `0` to less than `1`; `0` disables overlap. `plugin_people_limit`
-controls how many people are fetched, with a `+N` badge for the remainder.
+controls how many people are fetched (default and maximum: 100), with a `+N`
+badge for the remainder.
 
 When `plugin_languages_indepth` is enabled the action caches per-repo language
 stats across runs automatically, so each run only processes commits added since

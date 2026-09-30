@@ -124,7 +124,7 @@ plugins:
   people:
     enabled: false
     types: [followers, following]
-    limit: 40
+    limit: 100
     size: 28
     max_overlap: 0.4
   wakatime:

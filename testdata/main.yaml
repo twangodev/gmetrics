@@ -27,5 +27,5 @@ plugins:
   people:
     enabled: true
     types: [followers, following]
-    limit: 40
+    limit: 100
     size: 28
