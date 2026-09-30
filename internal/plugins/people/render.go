@@ -83,12 +83,11 @@ func layoutSection(section Section, size int, maxOverlap float64) sectionLayout 
 	}
 	layout := sectionLayout{
 		avatarSize:  size,
-		peopleCount: len(section.People),
-		overflow:    max(0, section.Total-len(section.People)),
+		peopleCount: min(len(section.People), maxPeoplePerSection),
 	}
+	layout.overflow = max(section.Total, len(section.People)) - layout.peopleCount
 	maxColumns := 1 + (fragmentWidth-size)/minimumStep
-	rows := max(1, (layout.slots()+maxColumns-1)/maxColumns)
-	layout.columns = max(1, (layout.slots()+rows-1)/rows)
+	layout.columns = min(maxColumns, max(1, layout.slots()))
 	return layout
 }
 
@@ -116,7 +115,7 @@ func writeSection(buf *bytes.Buffer, s Section, y int, layout sectionLayout, hea
 	render.EmitOcticon(buf, 0, 6, 16, "people", "#959da5")
 	render.EmitTextPath(buf, 22, 18, header, headerFace)
 
-	for i, p := range s.People {
+	for i, p := range s.People[:layout.peopleCount] {
 		x, cy := layout.position(i)
 		writeAvatar(buf, p, x, cy, layout.avatarSize)
 	}

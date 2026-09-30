@@ -211,8 +211,10 @@ func TestFetch_RESTIncludesOrganizations(t *testing.T) {
 		case "/users/twangodev":
 			_, _ = io.WriteString(w, `{"login":"twangodev","followers":1,"following":2}`)
 		case "/users/twangodev/followers":
+			require.Equal(t, "100", r.URL.Query().Get("per_page"))
 			_, _ = io.WriteString(w, `[{"login":"alice","type":"User","avatar_url":"https://example.invalid/alice.png"}]`)
 		case "/users/twangodev/following":
+			require.Equal(t, "100", r.URL.Query().Get("per_page"))
 			_, _ = io.WriteString(w, `[{"login":"acme","type":"Organization","avatar_url":"https://example.invalid/acme.png"},{"login":"bob","type":"User","avatar_url":"https://example.invalid/bob.png"}]`)
 		default:
 			t.Fatalf("unexpected REST path: %s", r.URL.Path)
@@ -227,7 +229,6 @@ func TestFetch_RESTIncludesOrganizations(t *testing.T) {
 
 	raw, err := (&people.Plugin{}).DecodeConfig(map[string]any{
 		"types":       []any{"followers", "following"},
-		"limit":       40,
 		"size":        28,
 		"max_overlap": 0.25,
 	})
@@ -283,14 +284,15 @@ func TestRender_RowWrapping(t *testing.T) {
 		{"reduced gap", 14, 28, 31, 31, 14, 0.4},
 		{"minimal overlap", 16, 28, 27, 27, 16, 0.4},
 		{"full row", 25, 28, 17, 17, 25, 0.4},
-		{"wrap without overlap", 26, 28, 32, 32, 13, 0.4},
-		{"short final row", 31, 28, 27, 29, 16, 0.4},
-		{"four rows", 76, 28, 22, 22, 19, 0.4},
-		{"no overlap", 40, 28, 32, 32, 10, 0},
-		{"dense", 100, 28, 8, 8, 50, 0.75},
-		{"odd size", 26, 27, 31, 31, 13, 0.4},
+		{"wrap", 26, 28, 17, 32, 25, 0.4},
+		{"short final row", 31, 28, 17, 32, 25, 0.4},
+		{"final row without overlap", 40, 28, 17, 29, 25, 0.4},
+		{"four rows", 76, 28, 17, 32, 25, 0.4},
+		{"no overlap", 40, 28, 32, 32, 13, 0},
+		{"dense", 100, 28, 7, 10, 59, 0.75},
+		{"odd size", 26, 27, 17, 31, 25, 0.4},
 		{"full width", 3, 440, 444, 444, 1, 0.4},
-		{"tiny", 441, 1, 1, 2, 221, 0.99},
+		{"tiny", 100, 1, 4, 4, 100, 0.99},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			list := make([]people.Person, tc.count)
@@ -324,6 +326,56 @@ func TestRender_RowWrapping(t *testing.T) {
 			rows := (tc.count + tc.cols - 1) / tc.cols
 			require.Equal(t, 36+rows*(tc.size+4), frag.Height)
 		})
+	}
+}
+
+func TestRender_HundredPeopleAndOverflow(t *testing.T) {
+	for _, tc := range []struct {
+		fetched, total, avatars, overflow, height int
+	}{
+		{43, 43, 43, 0, 100},
+		{100, 100, 100, 0, 164},
+		{100, 101, 100, 1, 196},
+		{100, 150, 100, 50, 196},
+		{100, 200, 100, 100, 196},
+		{125, 125, 100, 25, 196},
+	} {
+		t.Run(fmt.Sprintf("%d fetched of %d", tc.fetched, tc.total), func(t *testing.T) {
+			list := make([]people.Person, tc.fetched)
+			for i := range list {
+				list[i] = people.Person{Login: fmt.Sprintf("person-%03d", i), AvatarB64: "data:image/png;base64,AA=="}
+			}
+			frag, err := (&people.Plugin{}).Render(nil, people.Data{
+				Size: 28, MaxOverlap: 0.4,
+				Sections: []people.Section{{Type: "followers", Total: tc.total, People: list}},
+			})
+			require.NoError(t, err)
+			sections := readRenderedSections(t, frag.Body)
+			require.Len(t, sections[0].Avatars, tc.avatars)
+			require.Equal(t, tc.height, frag.Height)
+			if tc.overflow == 0 {
+				require.NotContains(t, frag.Body, "people-overflow")
+			} else {
+				require.Contains(t, frag.Body, fmt.Sprintf(`data-overflow="%d"`, tc.overflow))
+				require.Contains(t, frag.Body, fmt.Sprintf(`<title>%d more</title>`, tc.overflow))
+				require.Contains(t, frag.Body, `<circle cx="14" cy="170" r="14"`)
+			}
+		})
+	}
+}
+
+func TestDecodeConfig_Limit(t *testing.T) {
+	p := &people.Plugin{}
+	raw, err := p.DecodeConfig(nil)
+	require.NoError(t, err)
+	require.Equal(t, 100, raw.(people.Config).Limit)
+	for _, limit := range []int{1, 40, 100} {
+		_, err := p.DecodeConfig(map[string]any{"limit": limit})
+		require.NoError(t, err)
+	}
+	for _, limit := range []int{-1, 0, 101} {
+		_, err := p.DecodeConfig(map[string]any{"limit": limit})
+		require.ErrorContains(t, err, "limit must be between 1 and 100")
 	}
 }
 

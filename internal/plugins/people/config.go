@@ -5,6 +5,8 @@ import (
 	"math"
 )
 
+const maxPeoplePerSection = 100
+
 type Config struct {
 	Types []string `koanf:"types"`
 	// Limit is a single GraphQL page; GitHub caps first at 100.
@@ -17,15 +19,15 @@ type Config struct {
 func defaultConfig() Config {
 	return Config{
 		Types:      []string{"followers", "following"},
-		Limit:      40,
+		Limit:      maxPeoplePerSection,
 		Size:       28,
 		MaxOverlap: 0.4,
 	}
 }
 
 func (c Config) validate() error {
-	if c.Limit <= 0 {
-		return fmt.Errorf("people: limit must be > 0")
+	if c.Limit <= 0 || c.Limit > maxPeoplePerSection {
+		return fmt.Errorf("people: limit must be between 1 and %d", maxPeoplePerSection)
 	}
 	if err := validateLayout(c.Size, c.MaxOverlap); err != nil {
 		return err
